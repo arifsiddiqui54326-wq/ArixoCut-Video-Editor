@@ -1,0 +1,410 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private creator profile and studio preferences for an authenticated Arixocut user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Creator display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional user email address."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL."
+        },
+        "preferredAspectRatio": {
+          "type": "string",
+          "enum": ["9:16", "16:9", "1:1", "4:5", "2.39:1"],
+          "description": "Default timeline aspect ratio."
+        },
+        "defaultExportResolution": {
+          "type": "string",
+          "enum": ["720p", "1080p", "2K", "4K"],
+          "description": "Default render resolution preset."
+        },
+        "defaultExportFps": {
+          "type": "integer",
+          "enum": [30, 60, 120],
+          "description": "Default export frame rate."
+        },
+        "autoSaveEnabled": {
+          "type": "boolean",
+          "description": "Whether timeline edits automatically sync to Firestore."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredAspectRatio",
+        "defaultExportResolution",
+        "defaultExportFps",
+        "autoSaveEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VideoProject": {
+      "title": "VideoProject",
+      "description": "Multi-layer video editing project stored privately per user with native tracks, LUTs, audio settings, and export config.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this project."
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title."
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["9:16", "16:9", "1:1", "4:5", "2.39:1"],
+          "description": "Canvas aspect ratio."
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Total timeline duration in milliseconds."
+        },
+        "activeLut": {
+          "type": "string",
+          "description": "Selected cinematic LUT preset ID."
+        },
+        "lutIntensity": {
+          "type": "number",
+          "description": "LUT grading strength from 0.0 to 1.0."
+        },
+        "activeFilter": {
+          "type": "string",
+          "description": "Selected color filter preset ID."
+        },
+        "activeEffect": {
+          "type": "string",
+          "description": "Selected visual or 3D FX preset ID."
+        },
+        "activeTransition": {
+          "type": "string",
+          "description": "Selected transition style between clips."
+        },
+        "playbackSpeed": {
+          "type": "number",
+          "description": "Global timeline speed multiplier (0.1 to 10.0)."
+        },
+        "volume": {
+          "type": "number",
+          "description": "Master audio gain (0.0 to 2.0)."
+        },
+        "aiVoiceClean": {
+          "type": "boolean",
+          "description": "Whether AI voice enhancement and denoise is active."
+        },
+        "beatSyncEnabled": {
+          "type": "boolean",
+          "description": "Whether beat markers are active on the audio layer."
+        },
+        "stabilizationLevel": {
+          "type": "number",
+          "description": "Optical stabilization intensity (0.0 to 1.0)."
+        },
+        "motionBlurAmount": {
+          "type": "number",
+          "description": "Motion blur shutter intensity (0.0 to 1.0)."
+        },
+        "exportResolution": {
+          "type": "string",
+          "enum": ["720p", "1080p", "2K", "4K"],
+          "description": "Target export resolution."
+        },
+        "exportFps": {
+          "type": "integer",
+          "enum": [30, 60, 120],
+          "description": "Target export frame rate."
+        },
+        "exportFormat": {
+          "type": "string",
+          "enum": ["MP4_H264", "MP4_HEVC", "LOSSLESS", "GIF"],
+          "description": "Target export container/codec format."
+        },
+        "clips": {
+          "type": "array",
+          "description": "Native list of timeline video/image clip maps (max 40)."
+        },
+        "captions": {
+          "type": "array",
+          "description": "Native list of timed caption segment maps (max 80)."
+        },
+        "keyframes": {
+          "type": "array",
+          "description": "Native list of transform/opacity keyframe maps (max 80)."
+        },
+        "beatMarkersMs": {
+          "type": "array",
+          "description": "Detected audio beat timestamps in milliseconds (max 100)."
+        },
+        "versionNumber": {
+          "type": "integer",
+          "description": "Monotonically increasing project revision number."
+        },
+        "templateId": {
+          "type": "string",
+          "description": "Optional source template identifier."
+        },
+        "coverPreset": {
+          "type": "string",
+          "description": "Optional cover artwork hint."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "aspectRatio",
+        "durationMs",
+        "activeLut",
+        "lutIntensity",
+        "activeFilter",
+        "activeEffect",
+        "activeTransition",
+        "playbackSpeed",
+        "volume",
+        "aiVoiceClean",
+        "beatSyncEnabled",
+        "stabilizationLevel",
+        "motionBlurAmount",
+        "exportResolution",
+        "exportFps",
+        "exportFormat",
+        "clips",
+        "captions",
+        "keyframes",
+        "beatMarkersMs",
+        "versionNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectVersion": {
+      "title": "ProjectVersion",
+      "description": "Immutable snapshot entry in a project's version history for rollback.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning the parent project."
+        },
+        "projectId": {
+          "type": "string",
+          "description": "Parent project document ID."
+        },
+        "versionNumber": {
+          "type": "integer",
+          "description": "Snapshot revision number."
+        },
+        "label": {
+          "type": "string",
+          "description": "Human-readable checkpoint description."
+        },
+        "activeLut": {
+          "type": "string",
+          "description": "LUT active in this snapshot."
+        },
+        "activeEffect": {
+          "type": "string",
+          "description": "Visual FX active in this snapshot."
+        },
+        "clipCount": {
+          "type": "integer",
+          "description": "Number of clips in this snapshot."
+        },
+        "captionCount": {
+          "type": "integer",
+          "description": "Number of captions in this snapshot."
+        },
+        "clips": {
+          "type": "array",
+          "description": "Saved clip list snapshot (max 40)."
+        },
+        "captions": {
+          "type": "array",
+          "description": "Saved caption list snapshot (max 80)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "projectId",
+        "versionNumber",
+        "label",
+        "activeLut",
+        "activeEffect",
+        "clipCount",
+        "captionCount",
+        "clips",
+        "captions",
+        "createdAt"
+      ]
+    },
+    "CustomLut": {
+      "title": "CustomLut",
+      "description": "Cloud-synced custom 3D LUT imported from .cube/.3dl files or saved from a timeline color grade.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this custom LUT."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display title of the custom 3D LUT (1-48 chars)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Gallery category tag for organization (1-32 chars)."
+        },
+        "format": {
+          "type": "string",
+          "enum": ["CUBE_3D", "CUBE_1D", "LUT_3DL", "STUDIO_GRADE", "HOLLYWOOD_PRESET"],
+          "description": "Source LUT file or preset format."
+        },
+        "gridSize": {
+          "type": "integer",
+          "description": "Parsed LUT cube dimension (e.g., 17, 33, 65)."
+        },
+        "sourceFileName": {
+          "type": "string",
+          "description": "Original .cube/.3dl filename or preset provenance."
+        },
+        "redScale": {
+          "type": "number",
+          "description": "Analytical red channel scale factor (0.3-2.2)."
+        },
+        "greenScale": {
+          "type": "number",
+          "description": "Analytical green channel scale factor (0.3-2.2)."
+        },
+        "blueScale": {
+          "type": "number",
+          "description": "Analytical blue channel scale factor (0.3-2.2)."
+        },
+        "contrast": {
+          "type": "number",
+          "description": "Analytical tonal contrast shift (-0.8-1.0)."
+        },
+        "saturation": {
+          "type": "number",
+          "description": "Analytical chromatic saturation shift (-1.0-1.2)."
+        },
+        "brightnessOffset": {
+          "type": "number",
+          "description": "Analytical brightness lift offset (-80-80)."
+        },
+        "swatchHex": {
+          "type": "integer",
+          "description": "Primary ARGB swatch color for UI display."
+        },
+        "shadowHex": {
+          "type": "integer",
+          "description": "Sampled shadow-stop ARGB tone from the 3D LUT."
+        },
+        "midtoneHex": {
+          "type": "integer",
+          "description": "Sampled midtone-stop ARGB tone from the 3D LUT."
+        },
+        "highlightHex": {
+          "type": "integer",
+          "description": "Sampled highlight-stop ARGB tone from the 3D LUT."
+        },
+        "latticeRgb": {
+          "type": "array",
+          "description": "Compact 5x5x5 trilinear 3D LUT lattice RGB floats (up to 375 numbers)."
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Whether the creator starred this LUT for quick access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "category",
+        "format",
+        "gridSize",
+        "sourceFileName",
+        "redScale",
+        "greenScale",
+        "blueScale",
+        "contrast",
+        "saturation",
+        "brightnessOffset",
+        "swatchHex",
+        "shadowHex",
+        "midtoneHex",
+        "highlightHex",
+        "latticeRgb",
+        "favorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user studio profile and default render settings."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/VideoProject" },
+      "description": "User's private cloud-synced multi-layer video editing projects."
+    },
+    "/users/{userId}/projects/{projectId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/ProjectVersion" },
+      "description": "Immutable version history snapshots under a user's project."
+    },
+    "/users/{userId}/customLuts/{lutId}": {
+      "schema": { "$ref": "#/entities/CustomLut" },
+      "description": "User's private cloud-synced custom 3D LUT library."
+    }
+  }
+}

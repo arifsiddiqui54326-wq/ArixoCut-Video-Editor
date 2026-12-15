@@ -1,0 +1,280 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAspectRatio(val) {
+      return val is string && val in ['9:16', '16:9', '1:1', '4:5', '2.39:1'];
+    }
+
+    function isValidResolution(val) {
+      return val is string && val in ['720p', '1080p', '2K', '4K'];
+    }
+
+    function isValidFps(val) {
+      return val is int && val in [30, 60, 120];
+    }
+
+    function isValidExportFormat(val) {
+      return val is string && val in ['MP4_H264', 'MP4_HEVC', 'LOSSLESS', 'GIF'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidAspectRatio(data.preferredAspectRatio) &&
+             isValidResolution(data.defaultExportResolution) &&
+             isValidFps(data.defaultExportFps) &&
+             data.autoSaveEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVideoProject(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             isValidAspectRatio(data.aspectRatio) &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 36000000 &&
+             data.activeLut is string && data.activeLut.size() <= 48 &&
+             data.lutIntensity is number && data.lutIntensity >= 0.0 && data.lutIntensity <= 1.0 &&
+             data.activeFilter is string && data.activeFilter.size() <= 48 &&
+             data.activeEffect is string && data.activeEffect.size() <= 48 &&
+             data.activeTransition is string && data.activeTransition.size() <= 48 &&
+             data.playbackSpeed is number && data.playbackSpeed >= 0.1 && data.playbackSpeed <= 10.0 &&
+             data.volume is number && data.volume >= 0.0 && data.volume <= 2.0 &&
+             data.aiVoiceClean is bool &&
+             data.beatSyncEnabled is bool &&
+             data.stabilizationLevel is number && data.stabilizationLevel >= 0.0 && data.stabilizationLevel <= 1.0 &&
+             data.motionBlurAmount is number && data.motionBlurAmount >= 0.0 && data.motionBlurAmount <= 1.0 &&
+             isValidResolution(data.exportResolution) &&
+             isValidFps(data.exportFps) &&
+             isValidExportFormat(data.exportFormat) &&
+             data.clips is list && data.clips.size() <= 40 && (data.clips.size() == 0 || data.clips[0] is map) &&
+             data.captions is list && data.captions.size() <= 80 && (data.captions.size() == 0 || data.captions[0] is map) &&
+             data.keyframes is list && data.keyframes.size() <= 80 && (data.keyframes.size() == 0 || data.keyframes[0] is map) &&
+             data.beatMarkersMs is list && data.beatMarkersMs.size() <= 100 && (data.beatMarkersMs.size() == 0 || data.beatMarkersMs[0] is int) &&
+             data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000 &&
+             (!('templateId' in data) || data.templateId == null || (data.templateId is string && data.templateId.size() <= 64)) &&
+             (!('coverPreset' in data) || data.coverPreset == null || (data.coverPreset is string && data.coverPreset.size() <= 64)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProjectVersion(data, userId, projectId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.projectId == projectId &&
+             data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000 &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+             data.activeLut is string && data.activeLut.size() <= 48 &&
+             data.activeEffect is string && data.activeEffect.size() <= 48 &&
+             data.clipCount is int && data.clipCount >= 0 && data.clipCount <= 40 &&
+             data.captionCount is int && data.captionCount >= 0 && data.captionCount <= 80 &&
+             data.clips is list && data.clips.size() <= 40 && (data.clips.size() == 0 || data.clips[0] is map) &&
+             data.captions is list && data.captions.size() <= 80 && (data.captions.size() == 0 || data.captions[0] is map) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLutFormat(val) {
+      return val is string && val in ['CUBE_3D', 'CUBE_1D', 'LUT_3DL', 'STUDIO_GRADE', 'HOLLYWOOD_PRESET'];
+    }
+
+    function isValidCustomLut(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 48 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 32 &&
+             isValidLutFormat(data.format) &&
+             data.gridSize is int && data.gridSize >= 2 && data.gridSize <= 65 &&
+             data.sourceFileName is string && data.sourceFileName.size() <= 96 &&
+             data.redScale is number && data.redScale >= 0.3 && data.redScale <= 2.2 &&
+             data.greenScale is number && data.greenScale >= 0.3 && data.greenScale <= 2.2 &&
+             data.blueScale is number && data.blueScale >= 0.3 && data.blueScale <= 2.2 &&
+             data.contrast is number && data.contrast >= -0.8 && data.contrast <= 1.0 &&
+             data.saturation is number && data.saturation >= -1.0 && data.saturation <= 1.2 &&
+             data.brightnessOffset is number && data.brightnessOffset >= -80.0 && data.brightnessOffset <= 80.0 &&
+             data.swatchHex is int && data.swatchHex >= 0 && data.swatchHex <= 4294967295 &&
+             data.shadowHex is int && data.shadowHex >= 0 && data.shadowHex <= 4294967295 &&
+             data.midtoneHex is int && data.midtoneHex >= 0 && data.midtoneHex <= 4294967295 &&
+             data.highlightHex is int && data.highlightHex >= 0 && data.highlightHex <= 4294967295 &&
+             data.latticeRgb is list && data.latticeRgb.size() <= 375 && (data.latticeRgb.size() == 0 || data.latticeRgb[0] is number) &&
+             data.favorite is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredAspectRatio',
+                         'defaultExportResolution', 'defaultExportFps', 'autoSaveEnabled',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl',
+                         'preferredAspectRatio', 'defaultExportResolution', 'defaultExportFps',
+                         'autoSaveEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'photoUrl',
+                         'preferredAspectRatio', 'defaultExportResolution', 'defaultExportFps',
+                         'autoSaveEnabled', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- /users/{userId}/projects/{projectId} ---
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'aspectRatio', 'durationMs',
+                           'activeLut', 'lutIntensity', 'activeFilter', 'activeEffect', 'activeTransition',
+                           'playbackSpeed', 'volume', 'aiVoiceClean', 'beatSyncEnabled',
+                           'stabilizationLevel', 'motionBlurAmount',
+                           'exportResolution', 'exportFps', 'exportFormat',
+                           'clips', 'captions', 'keyframes', 'beatMarkersMs', 'versionNumber',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'aspectRatio', 'durationMs',
+                           'activeLut', 'lutIntensity', 'activeFilter', 'activeEffect', 'activeTransition',
+                           'playbackSpeed', 'volume', 'aiVoiceClean', 'beatSyncEnabled',
+                           'stabilizationLevel', 'motionBlurAmount',
+                           'exportResolution', 'exportFps', 'exportFormat',
+                           'clips', 'captions', 'keyframes', 'beatMarkersMs', 'versionNumber',
+                           'templateId', 'coverPreset',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidVideoProject(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         isValidVideoProject(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: Rename / Project Metadata Update
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'aspectRatio', 'coverPreset', 'updatedAt']) ||
+                           // Action: Full Studio Timeline & Settings Save
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'aspectRatio', 'durationMs',
+                             'activeLut', 'lutIntensity', 'activeFilter', 'activeEffect', 'activeTransition',
+                             'playbackSpeed', 'volume', 'aiVoiceClean', 'beatSyncEnabled',
+                             'stabilizationLevel', 'motionBlurAmount',
+                             'exportResolution', 'exportFps', 'exportFormat',
+                             'clips', 'captions', 'keyframes', 'beatMarkersMs', 'versionNumber',
+                             'coverPreset', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(projectId);
+
+        // --- /users/{userId}/projects/{projectId}/versions/{versionId} ---
+        match /versions/{versionId} {
+          allow get: if isOwner(userId) && isValidId(projectId) && isValidId(versionId);
+          allow list: if isOwner(userId) && isValidId(projectId);
+
+          allow create: if isOwner(userId) &&
+                           isValidId(projectId) &&
+                           isValidId(versionId) &&
+                           incoming().keys().hasAll([
+                             'userId', 'projectId', 'versionNumber', 'label',
+                             'activeLut', 'activeEffect', 'clipCount', 'captionCount',
+                             'clips', 'captions', 'createdAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'userId', 'projectId', 'versionNumber', 'label',
+                             'activeLut', 'activeEffect', 'clipCount', 'captionCount',
+                             'clips', 'captions', 'createdAt'
+                           ]) &&
+                           isValidProjectVersion(incoming(), userId, projectId) &&
+                           exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId));
+
+          // Version history snapshots are immutable checkpoints
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(projectId) && isValidId(versionId);
+        }
+      }
+
+      // --- /users/{userId}/customLuts/{lutId} ---
+      match /customLuts/{lutId} {
+        allow get: if isOwner(userId) && isValidId(lutId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(lutId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'category', 'format', 'gridSize', 'sourceFileName',
+                           'redScale', 'greenScale', 'blueScale', 'contrast', 'saturation', 'brightnessOffset',
+                           'swatchHex', 'shadowHex', 'midtoneHex', 'highlightHex', 'latticeRgb', 'favorite',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'category', 'format', 'gridSize', 'sourceFileName',
+                           'redScale', 'greenScale', 'blueScale', 'contrast', 'saturation', 'brightnessOffset',
+                           'swatchHex', 'shadowHex', 'midtoneHex', 'highlightHex', 'latticeRgb', 'favorite',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCustomLut(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(lutId) &&
+                         isValidCustomLut(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'category', 'favorite', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(lutId);
+      }
+    }
+  }
+}

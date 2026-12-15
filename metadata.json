@@ -1,0 +1,6 @@
+{
+  "name": "Arixocut",
+  "description": "AI-powered cinematic video editor with multi-layer timeline, visual effects, audio tools, templates, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -167,6 +167,13 @@ fun EditorPreviewCanvas(
     modifier: Modifier = Modifier
 ) {
     val mainClips = remember(project.clips) { project.clips.filter { it.trackLayer == "MAIN" } }
+    val previewSources = remember(mainClips) {
+        mainClips.filter { it.mediaType == "VIDEO" && it.mediaUri.isNotBlank() && !it.chromaKeyEnabled }
+            .map { clip ->
+                val start = clip.trimStartMs.coerceAtLeast(0L)
+                PreviewSource(clip.clipId, clip.mediaUri, start, clip.trimEndMs.coerceAtLeast(start + 1L))
+            }
+    }
     val overlayClips = remember(project.clips) { project.clips.filter { it.trackLayer == "OVERLAY" } }
 
     val activeClip: TimelineClip? = remember(mainClips, playheadMs) {
@@ -464,14 +471,14 @@ fun EditorPreviewCanvas(
                     VoiceChangerEngine.semitonesToPitchRatio(activeClip.voicePitchSemitones.toFloat())
                 } else 1.0f
                 RealExoPlayerSurface(
-                    mediaUri = activeClip.mediaUri,
+                    sources = previewSources,
+                    clipId = activeClip.clipId,
                     playing = playing && !activeClip.frozen,
                     speed = (project.playbackSpeed.toFloat() * liveRampSpeed).coerceIn(0.1f, 8.0f),
                     pitchLock = activeClip.speedRampPitchLock,
                     voicePitchMultiplier = liveVoicePitch,
                     volume = if (activeClip.muted || hasRenderedVoiceWav) 0f else project.volume.toFloat().coerceIn(0f, 1f),
-                    clipLocalPositionMs = (playheadMs - activeClip.startMs + activeClip.trimStartMs)
-                        .coerceIn(activeClip.trimStartMs.coerceAtLeast(0L), maxOf(activeClip.trimStartMs, activeClip.trimEndMs - 1L, 0L)),
+                    clipLocalPositionMs = (playheadMs - activeClip.startMs).coerceAtLeast(0L),
                     modifier = transformMod
                 )
                 if (hasRenderedVoiceWav && !activeClip.muted) {
@@ -1357,10 +1364,19 @@ private fun computeClipMotion(
 }
 
 
+private class PreviewPlaylistState {
+    var items: List<MediaItem>? = null
+    var clipId: String? = null
+    var playing: Boolean? = null
+}
+
+private data class PreviewSource(val id: String, val uri: String, val startMs: Long, val endMs: Long)
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun RealExoPlayerSurface(
-    mediaUri: String,
+    sources: List<PreviewSource>,
+    clipId: String,
     playing: Boolean,
     speed: Float,
     pitchLock: Boolean = true,
@@ -1371,30 +1387,54 @@ private fun RealExoPlayerSurface(
 ) {
     val context = LocalContext.current
     val player = remember(context) {
-        ExoPlayer.Builder(context).build()
+        ExoPlayer.Builder(context).setPauseAtEndOfMediaItems(true).build().apply {
+            setPreloadConfiguration(ExoPlayer.PreloadConfiguration(1_500_000L))
+        }
     }
-
-    LaunchedEffect(mediaUri) {
-        player.setMediaItem(MediaItem.fromUri(Uri.parse(mediaUri)), clipLocalPositionMs)
-        player.prepare()
+    val items = remember(sources) {
+        sources.map { source ->
+            MediaItem.Builder()
+                .setMediaId(source.id)
+                .setUri(Uri.parse(source.uri))
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(source.startMs)
+                        .setEndPositionMs(source.endMs)
+                        .build()
+                )
+                .build()
+        }
     }
+    val index = remember(sources, clipId) { sources.indexOfFirst { it.id == clipId } }
+    val loaded = remember(player) { PreviewPlaylistState() }
 
-    LaunchedEffect(playing) {
-        player.playWhenReady = playing
-    }
-
-    LaunchedEffect(speed, pitchLock, voicePitchMultiplier, volume) {
+    LaunchedEffect(items, index, clipLocalPositionMs, playing, speed, pitchLock, voicePitchMultiplier, volume) {
+        if (index < 0) return@LaunchedEffect
+        val source = sources[index]
+        val target = clipLocalPositionMs.coerceIn(0L, source.endMs - source.startMs - 1L)
+        val playlistChanged = loaded.items != items
+        val clipChanged = loaded.clipId != clipId
+        val playChanged = loaded.playing != playing
         val basePitch = if (pitchLock) 1.0f else speed.coerceIn(0.5f, 2.0f)
         val combinedPitch = (basePitch * voicePitchMultiplier).coerceIn(0.45f, 2.2f)
-        player.playbackParameters = PlaybackParameters(speed.coerceIn(0.1f, 8.0f), combinedPitch)
-        player.volume = volume
-    }
-
-    LaunchedEffect(clipLocalPositionMs, playing) {
-        val toleranceMs = if (playing) 180L else 0L
-        if (abs(player.currentPosition - clipLocalPositionMs) > toleranceMs) {
-            player.seekTo(clipLocalPositionMs)
+        val params = PlaybackParameters(speed.coerceIn(0.1f, 8.0f), combinedPitch)
+        if (player.playbackParameters != params) player.playbackParameters = params
+        if (player.volume != volume) player.volume = volume
+        when {
+            playlistChanged -> {
+                player.setMediaItems(items, index, target)
+                player.prepare()
+                loaded.items = items
+            }
+            clipChanged || player.currentMediaItemIndex != index -> player.seekTo(index, target)
+            abs(player.currentPosition - target) > (if (playing) 180L else 0L) &&
+                !(playing && !player.playWhenReady && !playChanged) -> player.seekTo(index, target)
         }
+        // Only re-arm at a play/pause or clip change; a frame tick must not override
+        // ExoPlayer's pause at a trimmed end before the timeline reaches the cut.
+        if (playlistChanged || clipChanged || playChanged) player.playWhenReady = playing
+        loaded.clipId = clipId
+        loaded.playing = playing
     }
 
     DisposableEffect(player) {

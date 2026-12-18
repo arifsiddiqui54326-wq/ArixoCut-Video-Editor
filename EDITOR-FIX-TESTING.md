@@ -14,3 +14,13 @@ This isolated patch changes the Android checkout, not the live Google AI Studio 
 3. Scrub back and forth near the cut; watch that the right clip and its trimmed frame appear. Pause and move by less than 250 ms.
 4. Add a caption across the cut and one music track, select 1080p MP4 (H.264), and export. Check duration, both clips, Hindi text and music in the Gallery. Recheck on 4K footage and report encoder or memory errors separately.
 5. Only after the smoke test passes, compare 15 seconds of scrubbing and ten cut transitions on the phone with the unchanged build. No FPS or CapCut-equivalence claim should be made before measuring.
+
+## Playback queue and filmstrip smoke test
+
+1. Open a project with three local videos with visibly different scenes and audio. Include two occurrences of the same source with different trim ranges.
+2. Play across both cuts. Check for a stale/black frame, wrong starting frame, audio continuing beyond a trim, or audio from another clip. Compare to the prior branch build at the same output resolution.
+3. Pause, scrub backward across a cut, reorder clips, trim both sides of a clip, and undo. Check that the active preview and thumbnails follow the changed source ranges. Run a clip/photo/clip project as well. Cuts that cross photos/chroma-key rendering still recreate the video preview.
+4. Scroll a many-clip timeline and zoom. Offscreen filmstrips should not decode video frames; shots with long GOPs may still share a sync frame.
+5. Add captions and one music track, then export 1080p MP4. Compare clip order, trim points, caption timing, and music with the preview. Check Gallery and re-open the exported file.
+
+The same ExoPlayer playlist is retained during direct video-to-video cuts. It requests a 1.5-second next-item preload and pauses at each trimmed end until the timeline changes clips. This is not a claim of measured smoothness or a full player-clock migration. Android device and MP4 smoke tests are required before release.

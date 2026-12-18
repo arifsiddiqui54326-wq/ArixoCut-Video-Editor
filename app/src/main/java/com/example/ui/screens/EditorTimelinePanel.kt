@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import kotlin.math.roundToLong
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -85,7 +86,6 @@ import com.example.engine.EasingCurvePreset
 import com.example.engine.KeyframeCurveEngine
 import com.example.engine.KeyframeProperty
 import com.example.engine.SpeedRampEngine
-import com.example.engine.VideoExportEngine
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -103,8 +103,7 @@ import com.example.ui.theme.SubtitleFonts
 import com.example.ui.theme.TrackAudioBg
 import com.example.ui.theme.TrackCaptionBg
 import com.example.ui.theme.TrackFxBg
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -507,9 +506,22 @@ fun EditorTimelinePanel(
 
                                 // 2. V1 MAIN VIDEO FILMSTRIP TRACK + TRANSITION BADGES + [+]
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    var filmstripOffsetDp = halfViewport
                                     mainClips.forEachIndexed { idx, clip ->
                                         val isSelected = clip.clipId == selectedClipId
                                         val clipWidth = (pxPerSecDp * (clip.durationMs / 1000f)).coerceAtLeast(64.dp)
+                                        val leftPx = with(density) { filmstripOffsetDp.toPx() }
+                                        val rightPx = leftPx + with(density) { clipWidth.toPx() }
+                                        val overscanPx = with(density) { 64.dp.toPx() }
+                                        val thumbnailsVisible by remember(horizontalScrollState, leftPx, rightPx, overscanPx) {
+                                            derivedStateOf {
+                                                val from = horizontalScrollState.value
+                                                val viewport = horizontalScrollState.viewportSize
+                                                viewport > 0 && rightPx >= from - overscanPx &&
+                                                    leftPx <= from.toFloat() + viewport + overscanPx
+                                            }
+                                        }
+                                        filmstripOffsetDp += clipWidth + 26.dp // 22dp badge plus horizontal padding
                                         val clipKeyframes = remember(project.keyframes, clip) {
                                             KeyframeCurveEngine.keyframesForClip(project.keyframes, clip)
                                                 .filter { it.timeMs in clip.startMs..clip.endMs }
@@ -525,6 +537,7 @@ fun EditorTimelinePanel(
                                             sceneCuts = clipSceneCuts,
                                             fallbackCoverRes = StudioCatalog.coverDrawableFor(project.coverPreset),
                                             width = clipWidth,
+                                            thumbnailsVisible = thumbnailsVisible,
                                             selected = isSelected,
                                             locked = mainLocked,
                                             pxPerSecPx = pxPerSecPx,
@@ -985,6 +998,7 @@ private fun CapCutFilmstripClip(
     sceneCuts: List<DetectedSceneCut> = emptyList(),
     fallbackCoverRes: Int,
     width: Dp,
+    thumbnailsVisible: Boolean,
     selected: Boolean,
     locked: Boolean,
     pxPerSecPx: Float,
@@ -1000,11 +1014,17 @@ private fun CapCutFilmstripClip(
     val frameCount = (width.value / 42f).toInt().coerceIn(2, 16)
     val shape = RoundedCornerShape(7.dp)
 
-    val videoThumb by produceState<Bitmap?>(initialValue = null, clip.mediaUri, clip.mediaType) {
-        if (clip.mediaUri.isNotBlank() && clip.mediaType == "VIDEO") {
-            value = withContext(Dispatchers.IO) {
-                VideoExportEngine.extractSampleFrame(context, clip.mediaUri, 500_000L)
-            }
+    val thumbTimes = remember(clip.trimStartMs, clip.trimEndMs, frameCount) {
+        filmstripSampleTimes(clip.trimStartMs.coerceAtLeast(0L), clip.trimEndMs, frameCount)
+    }
+    val requestKey = clip.mediaUri to thumbTimes
+    val thumbs by produceState<Pair<Pair<String, List<Long>>, List<Bitmap?>>?>(
+        null, context, requestKey, clip.mediaType, thumbnailsVisible
+    ) {
+        value = null
+        if (thumbnailsVisible && clip.mediaUri.isNotBlank() && clip.mediaType == "VIDEO") {
+            delay(120L) // Avoid queues of obsolete decodes during continuous trimming/scrolling.
+            value = requestKey to loadTimelineThumbnails(context, clip.mediaUri, thumbTimes)
         }
     }
 
@@ -1018,18 +1038,19 @@ private fun CapCutFilmstripClip(
             .testTag("timeline_clip_${clip.clipId}")
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            repeat(frameCount) {
+            repeat(frameCount) { tile ->
+                val frame = thumbs?.takeIf { thumbnailsVisible && it.first == requestKey }?.second?.getOrNull(tile)
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     when {
-                        videoThumb != null -> {
+                        frame != null -> {
                             Image(
-                                bitmap = videoThumb!!.asImageBitmap(),
+                                bitmap = frame.asImageBitmap(),
                                 contentDescription = clip.label,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        clip.mediaUri.isNotBlank() && clip.mediaType != "VIDEO" -> {
+                        thumbnailsVisible && clip.mediaUri.isNotBlank() && clip.mediaType != "VIDEO" -> {
                             AsyncImage(
                                 model = Uri.parse(clip.mediaUri),
                                 contentDescription = clip.label,

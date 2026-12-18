@@ -457,8 +457,13 @@ fun EditorScreen(
                             viewModel.seekTo(startMs)
                             toolMode = CapCutToolMode.TEXT
                         },
-                        onTrimClip = { id, deltaMs -> viewModel.trimClipById(id, deltaMs) },
-                        onSeek = { viewModel.seekTo(it) },
+                        onTrimStart = viewModel::beginClipTrim,
+                        onTrimClip = viewModel::previewClipTrim,
+                        onTrimFinish = viewModel::finishClipTrim,
+                        onSeek = {
+                            if (state.playing) viewModel.pausePlayback()
+                            viewModel.seekTo(it)
+                        },
                         onZoomChange = { viewModel.setTimelineZoom(it) },
                         onToggleMuteAll = {
                             muteAllAudio = !muteAllAudio
@@ -764,7 +769,7 @@ private fun ExportRenderDialog(
                         }
                         val mb = exportState.fileSizeBytes / (1024.0 * 1024.0)
                         Text(
-                            "${exportState.resolution} ${exportState.fps}fps (${"%.2f".format(mb)} MB) saved to Movies/Arixocut.",
+                            "${exportState.resolution} · avg ${exportState.fps} fps (${"%.2f".format(mb)} MB) saved to Movies/Arixocut.",
                             style = MaterialTheme.typography.bodySmall,
                             color = InkPrimary
                         )
@@ -793,7 +798,7 @@ private fun ExportRenderDialog(
                             }
                         }
 
-                        Text("Frame rate", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                        Text("FPS limit (does not add frames)", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(StudioCatalog.exportFpsOptions) { fps ->
                                 FilterChip(
@@ -810,7 +815,7 @@ private fun ExportRenderDialog(
 
                         Text("Format", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(StudioCatalog.exportFormats) { (code, label) ->
+                            items(StudioCatalog.exportFormats.filter { it.first == "MP4_H264" || it.first == "MP4_HEVC" }) { (code, label) ->
                                 FilterChip(
                                     selected = project.exportFormat == code,
                                     onClick = { onConfigChange(project.exportResolution, project.exportFps, code) },
@@ -823,6 +828,7 @@ private fun ExportRenderDialog(
                             }
                         }
 
+                        Text("Basic MP4: hard cuts, plain captions, and one music track.", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
                         if (!hasRealVideo) {
                             Text(
                                 "Tip: Tap '+' on the timeline to import a video clip for MP4 export.",

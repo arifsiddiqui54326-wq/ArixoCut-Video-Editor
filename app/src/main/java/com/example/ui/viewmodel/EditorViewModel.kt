@@ -53,6 +53,7 @@ import com.example.engine.StabilizerProfilePreset
 import com.example.engine.StudioBgmTrack
 import com.example.engine.SubjectMaskEngine
 import com.example.engine.SuperResolutionEngine
+import com.example.engine.ClipTrimRange
 import com.example.engine.VideoExportEngine
 import com.example.engine.VoiceChangerEngine
 import com.example.engine.VoiceModulationConfig
@@ -327,16 +328,20 @@ class EditorViewModel(
         playbackJob?.cancel()
         if (nowPlaying) {
             playbackJob = viewModelScope.launch {
+                var lastTickMs = android.os.SystemClock.elapsedRealtime()
                 while (true) {
-                    delay(40L)
+                    delay(16L)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val elapsed = (now - lastTickMs).coerceIn(1L, 100L)
+                    lastTickMs = now
                     val s = _state.value
                     val proj = s.project ?: break
                     val activeClip = proj.clips.firstOrNull {
-                        it.trackLayer == "MAIN" && s.playheadMs in it.startMs..it.endMs
+                        it.trackLayer == "MAIN" && s.playheadMs >= it.startMs && s.playheadMs < it.endMs
                     }
                     val clipSpeed = SpeedRampEngine.evaluateSpeedAt(activeClip, s.playheadMs).toDouble()
                     val effectiveSpeed = (proj.playbackSpeed * clipSpeed).coerceIn(0.1, 10.0)
-                    val step = (40.0 * effectiveSpeed).toLong().coerceAtLeast(4L)
+                    val step = (elapsed * effectiveSpeed).toLong().coerceAtLeast(1L)
                     val next = s.playheadMs + step
                     if (next >= proj.durationMs) {
                         _state.value = s.copy(playheadMs = 0L)
@@ -415,7 +420,7 @@ class EditorViewModel(
             delay(850L)
             val result = repository.saveProject(project)
             _state.value = _state.value.copy(
-                syncStatus = if (result.isSuccess) "Synced" else "Retrying"
+                syncStatus = if (result.isSuccess) "Synced" else "Save failed"
             )
         }
     }
@@ -593,20 +598,45 @@ class EditorViewModel(
         }
     }
 
-    fun trimClipById(clipId: String, trimDeltaMs: Long) {
-        mutateProject(recordUndo = false) { proj ->
-            proj.copy(
-                clips = proj.clips.map { clip ->
-                    if (clip.clipId == clipId) {
-                        val newDur = (clip.durationMs + trimDeltaMs).coerceIn(700L, 60_000L)
-                        clip.copy(
-                            endMs = clip.startMs + newDur,
-                            trimEndMs = clip.trimStartMs + newDur
-                        )
-                    } else clip
-                }
-            )
+    private data class ClipTrim(val project: VideoProject, val clip: TimelineClip)
+    private var clipTrim: ClipTrim? = null
+
+    fun beginClipTrim(clipId: String) {
+        val project = _state.value.project ?: return
+        val clip = project.clips.firstOrNull { it.clipId == clipId && it.trackLayer == "MAIN" } ?: return
+        if (clip.trimEndMs <= clip.trimStartMs) return
+        pausePlayback()
+        clipTrim = ClipTrim(project, clip)
+    }
+
+    fun previewClipTrim(fromStart: Boolean, deltaMs: Long) {
+        val (original, clip) = clipTrim ?: return
+        val (newStart, newEnd) = ClipTrimRange(clip.trimStartMs, clip.trimEndMs).drag(fromStart, deltaMs)
+        val current = _state.value.project ?: return
+        val existing = current.clips.firstOrNull { it.clipId == clip.clipId } ?: return
+        if (existing.trimStartMs == newStart && existing.trimEndMs == newEnd) return
+        val updated = recalculateTimeline(original.copy(clips = original.clips.map {
+            if (it.clipId == clip.clipId) {
+                it.copy(trimStartMs = newStart, trimEndMs = newEnd, endMs = it.startMs + newEnd - newStart)
+            } else it
+        }))
+        _state.value = _state.value.copy(project = updated, playheadMs = _state.value.playheadMs.coerceAtMost(updated.durationMs))
+    }
+
+    fun finishClipTrim(cancelled: Boolean) {
+        val trim = clipTrim ?: return
+        clipTrim = null
+        val current = _state.value.project ?: return
+        if (current == trim.project) return
+        if (cancelled) {
+            _state.value = _state.value.copy(project = trim.project)
+            return
         }
+        undoStack.addLast(trim.project)
+        if (undoStack.size > 35) undoStack.removeFirst()
+        redoStack.clear()
+        _state.value = _state.value.copy(canUndo = true, canRedo = false, syncStatus = "Saving...")
+        scheduleAutoSave(current)
     }
 
     fun duplicateSelectedClip() {

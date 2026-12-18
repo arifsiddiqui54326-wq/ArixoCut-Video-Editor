@@ -9,11 +9,7 @@ import android.graphics.PorterDuffXfermode
 import android.net.Uri
 import android.view.ViewGroup
 import androidx.annotation.OptIn
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -174,7 +170,8 @@ fun EditorPreviewCanvas(
     val overlayClips = remember(project.clips) { project.clips.filter { it.trackLayer == "OVERLAY" } }
 
     val activeClip: TimelineClip? = remember(mainClips, playheadMs) {
-        mainClips.firstOrNull { playheadMs in it.startMs..it.endMs } ?: mainClips.firstOrNull()
+        mainClips.firstOrNull { playheadMs >= it.startMs && playheadMs < it.endMs }
+            ?: mainClips.lastOrNull()?.takeIf { playheadMs >= it.endMs }
     }
     val activeOverlays: List<TimelineClip> = remember(overlayClips, playheadMs) {
         overlayClips.filter { playheadMs in it.startMs..it.endMs }
@@ -228,13 +225,8 @@ fun EditorPreviewCanvas(
         else -> 9f / 16f
     }
 
-    val infinite = rememberInfiniteTransition(label = "fx_anim")
-    val animPhase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
-        label = "fx_phase"
-    )
+    // Use the timeline phase instead of continuously invalidating a paused preview.
+    val animPhase = ((playheadMs % 3200L) / 3200f) * (2.0 * PI).toFloat()
 
     val maskShape = when (activeClip?.maskShape) {
         "CIRCLE" -> CircleShape
@@ -478,7 +470,8 @@ fun EditorPreviewCanvas(
                     pitchLock = activeClip.speedRampPitchLock,
                     voicePitchMultiplier = liveVoicePitch,
                     volume = if (activeClip.muted || hasRenderedVoiceWav) 0f else project.volume.toFloat().coerceIn(0f, 1f),
-                    clipLocalPositionMs = (playheadMs - activeClip.startMs + activeClip.trimStartMs).coerceAtLeast(0L),
+                    clipLocalPositionMs = (playheadMs - activeClip.startMs + activeClip.trimStartMs)
+                        .coerceIn(activeClip.trimStartMs.coerceAtLeast(0L), maxOf(activeClip.trimStartMs, activeClip.trimEndMs - 1L, 0L)),
                     modifier = transformMod
                 )
                 if (hasRenderedVoiceWav && !activeClip.muted) {
@@ -1378,13 +1371,11 @@ private fun RealExoPlayerSurface(
 ) {
     val context = LocalContext.current
     val player = remember(context) {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_ONE
-        }
+        ExoPlayer.Builder(context).build()
     }
 
     LaunchedEffect(mediaUri) {
-        player.setMediaItem(MediaItem.fromUri(Uri.parse(mediaUri)))
+        player.setMediaItem(MediaItem.fromUri(Uri.parse(mediaUri)), clipLocalPositionMs)
         player.prepare()
     }
 
@@ -1400,7 +1391,8 @@ private fun RealExoPlayerSurface(
     }
 
     LaunchedEffect(clipLocalPositionMs, playing) {
-        if (!playing && abs(player.currentPosition - clipLocalPositionMs) > 250L) {
+        val toleranceMs = if (playing) 180L else 0L
+        if (abs(player.currentPosition - clipLocalPositionMs) > toleranceMs) {
             player.seekTo(clipLocalPositionMs)
         }
     }

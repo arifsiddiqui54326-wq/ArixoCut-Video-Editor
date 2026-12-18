@@ -49,6 +49,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import kotlin.math.roundToLong
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -125,7 +127,9 @@ fun EditorTimelinePanel(
     lockedTracks: Set<String> = emptySet(),
     onSelectClip: (String) -> Unit,
     onSelectCaption: (String, Long) -> Unit = { _, _ -> },
-    onTrimClip: (String, Long) -> Unit,
+    onTrimStart: (String) -> Unit,
+    onTrimClip: (Boolean, Long) -> Unit,
+    onTrimFinish: (Boolean) -> Unit,
     onSeek: (Long) -> Unit,
     onZoomChange: (Float) -> Unit = {},
     onToggleMuteAll: () -> Unit,
@@ -187,10 +191,13 @@ fun EditorTimelinePanel(
     LaunchedEffect(playheadMs, playing, pxPerSecPx) {
         val targetScrollPx = ((playheadMs / 1000f) * pxPerSecPx).roundToInt()
             .coerceIn(0, horizontalScrollState.maxValue)
-        if (playing || abs(horizontalScrollState.value - targetScrollPx) > (pxPerSecPx * 0.25f)) {
+        if (!horizontalScrollState.isScrollInProgress && horizontalScrollState.value != targetScrollPx) {
             isProgrammaticScroll = true
-            horizontalScrollState.scrollTo(targetScrollPx)
-            isProgrammaticScroll = false
+            try {
+                horizontalScrollState.scrollTo(targetScrollPx)
+            } finally {
+                isProgrammaticScroll = false
+            }
         }
     }
 
@@ -503,7 +510,7 @@ fun EditorTimelinePanel(
                                     mainClips.forEachIndexed { idx, clip ->
                                         val isSelected = clip.clipId == selectedClipId
                                         val clipWidth = (pxPerSecDp * (clip.durationMs / 1000f)).coerceAtLeast(64.dp)
-                                        val clipKeyframes = remember(project.keyframes, clip.clipId) {
+                                        val clipKeyframes = remember(project.keyframes, clip) {
                                             KeyframeCurveEngine.keyframesForClip(project.keyframes, clip)
                                                 .filter { it.timeMs in clip.startMs..clip.endMs }
                                         }
@@ -522,7 +529,9 @@ fun EditorTimelinePanel(
                                             locked = mainLocked,
                                             pxPerSecPx = pxPerSecPx,
                                             onClick = { onSelectClip(clip.clipId) },
-                                            onTrimDeltaMs = { delta -> if (!mainLocked) onTrimClip(clip.clipId, delta) }
+                                            onTrimStart = { onTrimStart(clip.clipId) },
+                                            onTrimDeltaMs = onTrimClip,
+                                            onTrimFinish = onTrimFinish
                                         )
 
                                         if (idx < mainClips.lastIndex) {
@@ -980,8 +989,13 @@ private fun CapCutFilmstripClip(
     locked: Boolean,
     pxPerSecPx: Float,
     onClick: () -> Unit,
-    onTrimDeltaMs: (Long) -> Unit
+    onTrimStart: () -> Unit,
+    onTrimDeltaMs: (Boolean, Long) -> Unit,
+    onTrimFinish: (Boolean) -> Unit
 ) {
+    val beginTrim by rememberUpdatedState(onTrimStart)
+    val moveTrim by rememberUpdatedState(onTrimDeltaMs)
+    val endTrim by rememberUpdatedState(onTrimFinish)
     val context = LocalContext.current
     val frameCount = (width.value / 42f).toInt().coerceIn(2, 16)
     val shape = RoundedCornerShape(7.dp)
@@ -1326,10 +1340,15 @@ private fun CapCutFilmstripClip(
                         .fillMaxHeight()
                         .background(InkPrimary)
                         .pointerInput(clip.clipId, pxPerSecPx) {
-                            detectHorizontalDragGestures { change, dragAmount ->
+                            var draggedPx = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { draggedPx = 0f; beginTrim() },
+                                onDragEnd = { endTrim(false) },
+                                onDragCancel = { endTrim(true) }
+                            ) { change, dragAmount ->
                                 change.consume()
-                                val deltaMs = ((-dragAmount / pxPerSecPx) * 1000f).toLong()
-                                if (abs(deltaMs) >= 40L) onTrimDeltaMs(deltaMs)
+                                draggedPx += dragAmount
+                                moveTrim(true, (draggedPx / pxPerSecPx * 1000f).roundToLong())
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -1349,10 +1368,15 @@ private fun CapCutFilmstripClip(
                         .fillMaxHeight()
                         .background(InkPrimary)
                         .pointerInput(clip.clipId, pxPerSecPx) {
-                            detectHorizontalDragGestures { change, dragAmount ->
+                            var draggedPx = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { draggedPx = 0f; beginTrim() },
+                                onDragEnd = { endTrim(false) },
+                                onDragCancel = { endTrim(true) }
+                            ) { change, dragAmount ->
                                 change.consume()
-                                val deltaMs = ((dragAmount / pxPerSecPx) * 1000f).toLong()
-                                if (abs(deltaMs) >= 40L) onTrimDeltaMs(deltaMs)
+                                draggedPx += dragAmount
+                                moveTrim(false, (draggedPx / pxPerSecPx * 1000f).roundToLong())
                             }
                         },
                     contentAlignment = Alignment.Center

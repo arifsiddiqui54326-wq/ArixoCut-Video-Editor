@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,27 +23,30 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -82,7 +87,6 @@ import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianOutline
 import com.example.ui.theme.ObsidianOutlineSubtle
 import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceVariant
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioEmerald
@@ -104,11 +108,14 @@ fun EditorScreen(
 
     var showExportDialog by remember { mutableStateOf(false) }
     var showVersionsDialog by remember { mutableStateOf(false) }
+    var showEditorMenu by remember { mutableStateOf(false) }
     var toolMode by remember { mutableStateOf(CapCutToolMode.ROOT) }
     var muteAllAudio by remember { mutableStateOf(false) }
 
     BackHandler {
-        if (toolMode != CapCutToolMode.ROOT) {
+        if (state.fullScreenPreview) {
+            viewModel.toggleFullScreenPreview()
+        } else if (toolMode != CapCutToolMode.ROOT) {
             toolMode = CapCutToolMode.ROOT
         } else {
             viewModel.pausePlayback()
@@ -206,6 +213,7 @@ fun EditorScreen(
             // Headless Media3 ExoPlayer + Android Hardware 5-Band Equalizer for Timeline Background Music
             val bgmClip = remember(project.clips) { project.clips.firstOrNull { it.trackLayer == "AUDIO" } }
             val activeSelectedClip = viewModel.selectedClip()
+            val hasImportedMedia = project.clips.any { it.trackLayer == "MAIN" && it.mediaUri.isNotBlank() }
             if (bgmClip != null && bgmClip.mediaUri.isNotBlank()) {
                 BackgroundMusicAudioHost(
                     bgmUri = bgmClip.mediaUri,
@@ -224,202 +232,171 @@ fun EditorScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    .navigationBarsPadding()
             ) {
-                // 1. CAPCUT TOP BAR
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .background(ObsidianVoid)
-                        .padding(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = {
-                            viewModel.pausePlayback()
-                            onNavigateBack()
-                        },
-                        modifier = Modifier.size(40.dp).testTag("editor_back_button")
+                        onClick = { viewModel.pausePlayback(); onNavigateBack() },
+                        modifier = Modifier.size(48.dp).testTag("editor_back_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close editor", tint = InkPrimary, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Close editor", tint = InkPrimary)
                     }
-
-                    Row(
-                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(StudioEmerald))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = project.title,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = InkSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                        Text(project.title, style = MaterialTheme.typography.titleSmall,
+                            color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val (saveLabel, saveColor) = when (state.syncStatus) {
+                            "Synced" -> "All changes saved" to StudioEmerald
+                            "Saving..." -> "Saving changes…" to InkSecondary
+                            "Save failed" -> "Changes not saved" to StudioError
+                            else -> state.syncStatus.ifBlank { "Project editor" } to InkSecondary
+                        }
+                        Text(saveLabel, color = saveColor, style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-
-                    IconButton(
-                        onClick = { showVersionsDialog = true },
-                        modifier = Modifier.size(38.dp).testTag("editor_versions_button")
+                    Button(
+                        onClick = { showExportDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("editor_export_button")
                     ) {
-                        Icon(Icons.Rounded.History, contentDescription = "Version history", tint = InkSecondary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Export", maxLines = 1, fontWeight = FontWeight.SemiBold)
                     }
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ObsidianSurfaceVariant)
-                            .clickable { showExportDialog = true }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(project.exportResolution, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Resolution", tint = InkSecondary, modifier = Modifier.size(16.dp))
-                    }
-
-                    Spacer(Modifier.width(8.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .size(width = 36.dp, height = 30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(NeonCyan)
-                            .clickable { showExportDialog = true }
-                            .testTag("editor_export_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.ArrowUpward, contentDescription = "Export video", tint = ObsidianVoid, modifier = Modifier.size(18.dp))
+                    Box {
+                        IconButton(
+                            onClick = { showEditorMenu = true },
+                            modifier = Modifier.size(48.dp).testTag("editor_more_button")
+                        ) { Icon(Icons.Rounded.MoreVert, "More editor options", tint = InkPrimary) }
+                        DropdownMenu(expanded = showEditorMenu, onDismissRequest = { showEditorMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Version history") },
+                                onClick = { showEditorMenu = false; showVersionsDialog = true },
+                                modifier = Modifier.testTag("editor_versions_button")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Add keyframe") }, enabled = activeSelectedClip != null && hasImportedMedia,
+                                onClick = { showEditorMenu = false; viewModel.addKeyframeAtPlayhead() },
+                                modifier = Modifier.testTag("editor_add_keyframe_button")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Keyframe curves") }, enabled = hasImportedMedia,
+                                onClick = { showEditorMenu = false; toolMode = CapCutToolMode.KEYFRAME_GRAPH },
+                                modifier = Modifier.testTag("editor_keyframe_graph_button")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Zoom timeline") }, enabled = hasImportedMedia,
+                                onClick = {
+                                    showEditorMenu = false
+                                    viewModel.setTimelineZoom(if (state.timelineZoom >= 2.2f) 0.7f else state.timelineZoom + 0.5f)
+                                },
+                                modifier = Modifier.testTag("editor_zoom_timeline_button")
+                            )
+                        }
                     }
                 }
 
                 // 2. INTERACTIVE LIVE VIDEO PREVIEW STAGE
-                EditorPreviewCanvas(
-                    project = project,
-                    selectedClipId = state.selectedClipId,
-                    playheadMs = state.playheadMs,
-                    playing = state.playing,
-                    fullScreen = state.fullScreenPreview,
-                    autoFrameEnabled = state.autoFrameEnabled,
-                    onToggleFullScreen = { viewModel.toggleFullScreenPreview() },
-                    onTapPreview = { viewModel.togglePlayback() },
-                    onTransformSelectedClip = { zoom, panX, panY, rot ->
-                        viewModel.updateSelectedClipTransform(zoom, panX, panY, rot)
-                    },
-                    onDragCaption = { id, dx, dy -> viewModel.updateCaptionPosition(id, dx, dy) },
-                    onSelectCaption = { id -> viewModel.selectCaption(id) },
-                    hidePipLayer = state.hidePipLayer,
-                    hideCaptionsLayer = state.hideCaptionsLayer,
-                    hideFxLayer = state.hideFxLayer,
-                    bypassColorGrade = state.colorGradeBypass,
-                    showSubjectMaskMatte = state.showSubjectMaskMatte,
-                    onDragSubjectMask = { dx, dy ->
-                        viewModel.updateSubjectMaskPositionAtPlayhead(dxNorm = dx, dyNorm = dy)
-                    },
-                    upscaleCompareActive = state.upscaleCompareActive,
-                    upscaleSplitRatio = state.upscaleSplitRatio,
-                    onDragUpscaleSplit = { ratio -> viewModel.setUpscaleSplitRatio(ratio) },
-                    chromaKeyMatteView = state.chromaKeyMatteView,
-                    chromaKeyEyedropperActive = state.chromaKeyEyedropperActive,
-                    onPickChromaKeyPoint = { nx, ny -> viewModel.pickChromaKeyColorFromCanvas(context, nx, ny) },
-                    motionTrackReticleActive = state.motionTrackReticleActive || toolMode == CapCutToolMode.MOTION_TRACK,
-                    motionTrackShowPath = state.motionTrackShowPath,
-                    onDragMotionTrackReticle = { nx, ny -> viewModel.setMotionTrackReticlePosition(nx, ny) },
-                    stabilizeCompareBypass = state.stabilizeCompareBypass,
-                    stabilizeShowHud = state.stabilizeShowHud || toolMode == CapCutToolMode.STABILIZE,
-                    autoReframeShowHud = state.autoReframeShowHud || toolMode == CapCutToolMode.AUTO_REFRAME,
-                    autoReframeCompareRaw = state.autoReframeCompareRaw,
-                    customLuts = customLuts,
-                    modifier = Modifier.weight(if (state.fullScreenPreview) 1f else 0.48f)
-                )
-
-                // 3. CAPCUT TRANSPORT BAR (Timecode | Play | Undo, Redo, Keyframe, Zoom, Fullscreen)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .background(ObsidianVoid)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = EditorViewModel.formatMs(state.playheadMs),
-                            style = TimecodeTextStyle,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InkPrimary
-                        )
-                        Text(
-                            text = " / ${EditorViewModel.formatMs(project.durationMs)}",
-                            style = TimecodeTextStyle,
-                            fontSize = 11.sp,
-                            color = InkMuted
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { viewModel.togglePlayback() },
-                        modifier = Modifier.size(40.dp).testTag("editor_play_pause_button")
+                if (hasImportedMedia) {
+                    EditorPreviewCanvas(
+                        project = project,
+                        selectedClipId = state.selectedClipId,
+                        playheadMs = state.playheadMs,
+                        playing = state.playing,
+                        fullScreen = state.fullScreenPreview,
+                        autoFrameEnabled = state.autoFrameEnabled,
+                        onToggleFullScreen = { viewModel.toggleFullScreenPreview() },
+                        onTapPreview = { viewModel.togglePlayback() },
+                        onTransformSelectedClip = { zoom, panX, panY, rot ->
+                            viewModel.updateSelectedClipTransform(zoom, panX, panY, rot)
+                        },
+                        onDragCaption = { id, dx, dy -> viewModel.updateCaptionPosition(id, dx, dy) },
+                        onSelectCaption = { id -> viewModel.selectCaption(id) },
+                        hidePipLayer = state.hidePipLayer,
+                        hideCaptionsLayer = state.hideCaptionsLayer,
+                        hideFxLayer = state.hideFxLayer,
+                        bypassColorGrade = state.colorGradeBypass,
+                        showSubjectMaskMatte = state.showSubjectMaskMatte,
+                        onDragSubjectMask = { dx, dy ->
+                            viewModel.updateSubjectMaskPositionAtPlayhead(dxNorm = dx, dyNorm = dy)
+                        },
+                        upscaleCompareActive = state.upscaleCompareActive,
+                        upscaleSplitRatio = state.upscaleSplitRatio,
+                        onDragUpscaleSplit = { ratio -> viewModel.setUpscaleSplitRatio(ratio) },
+                        chromaKeyMatteView = state.chromaKeyMatteView,
+                        chromaKeyEyedropperActive = state.chromaKeyEyedropperActive,
+                        onPickChromaKeyPoint = { nx, ny -> viewModel.pickChromaKeyColorFromCanvas(context, nx, ny) },
+                        motionTrackReticleActive = state.motionTrackReticleActive || toolMode == CapCutToolMode.MOTION_TRACK,
+                        motionTrackShowPath = state.motionTrackShowPath,
+                        onDragMotionTrackReticle = { nx, ny -> viewModel.setMotionTrackReticlePosition(nx, ny) },
+                        stabilizeCompareBypass = state.stabilizeCompareBypass,
+                        stabilizeShowHud = state.stabilizeShowHud || toolMode == CapCutToolMode.STABILIZE,
+                        autoReframeShowHud = state.autoReframeShowHud || toolMode == CapCutToolMode.AUTO_REFRAME,
+                        autoReframeCompareRaw = state.autoReframeCompareRaw,
+                        customLuts = customLuts,
+                        modifier = Modifier.weight(if (state.fullScreenPreview) 1f else 0.48f)
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().weight(1f).padding(12.dp),
+                        color = ObsidianSurface,
+                        shape = RoundedCornerShape(18.dp)
                     ) {
-                        Icon(
-                            imageVector = if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (state.playing) "Pause" else "Play",
-                            tint = InkPrimary,
-                            modifier = Modifier.size(30.dp)
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(14.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("Start editing", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
+                            Spacer(Modifier.height(5.dp))
+                            Text("Add a video or photo to begin.", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                            Spacer(Modifier.height(10.dp))
+                            Button(
+                                onClick = {
+                                    addMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("empty_preview_add_media")
+                            ) {
+                                Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add media")
+                            }
+                        }
                     }
+                }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { viewModel.undo() },
-                            enabled = state.canUndo,
-                            modifier = Modifier.size(32.dp).testTag("editor_undo_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo", tint = if (state.canUndo) InkPrimary else InkMuted, modifier = Modifier.size(18.dp))
+                if (hasImportedMedia) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                            Text(EditorViewModel.formatMs(state.playheadMs), style = TimecodeTextStyle,
+                                color = InkPrimary, maxLines = 1)
+                            Text("of ${EditorViewModel.formatMs(project.durationMs)}", style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary, maxLines = 1)
                         }
-                        IconButton(
-                            onClick = { viewModel.redo() },
-                            enabled = state.canRedo,
-                            modifier = Modifier.size(32.dp).testTag("editor_redo_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo", tint = if (state.canRedo) InkPrimary else InkMuted, modifier = Modifier.size(18.dp))
+                        IconButton(onClick = viewModel::togglePlayback,
+                            modifier = Modifier.size(48.dp).testTag("editor_play_pause_button")) {
+                            Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if (state.playing) "Pause" else "Play", tint = NeonCyan, modifier = Modifier.size(28.dp))
                         }
-                        IconButton(
-                            onClick = { viewModel.addKeyframeAtPlayhead() },
-                            modifier = Modifier.size(32.dp).testTag("editor_add_keyframe_button")
-                        ) {
-                            Icon(Icons.Rounded.Diamond, contentDescription = "Toggle Keyframe", tint = StudioAmber, modifier = Modifier.size(16.dp))
+                        if (!state.fullScreenPreview) {
+                            IconButton(onClick = viewModel::undo, enabled = state.canUndo,
+                                modifier = Modifier.size(48.dp).testTag("editor_undo_button")) {
+                                Icon(Icons.AutoMirrored.Rounded.Undo, "Undo", tint = if (state.canUndo) InkPrimary else InkMuted)
+                            }
+                            IconButton(onClick = viewModel::redo, enabled = state.canRedo,
+                                modifier = Modifier.size(48.dp).testTag("editor_redo_button")) {
+                                Icon(Icons.AutoMirrored.Rounded.Redo, "Redo", tint = if (state.canRedo) InkPrimary else InkMuted)
+                            }
                         }
-                        IconButton(
-                            onClick = {
-                                toolMode = if (toolMode == CapCutToolMode.KEYFRAME_GRAPH) CapCutToolMode.ROOT else CapCutToolMode.KEYFRAME_GRAPH
-                            },
-                            modifier = Modifier.size(32.dp).testTag("editor_keyframe_graph_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoGraph,
-                                contentDescription = "Keyframe Curve Editor",
-                                tint = if (toolMode == CapCutToolMode.KEYFRAME_GRAPH || project.keyframes.isNotEmpty()) NeonCyan else InkSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                val next = if (state.timelineZoom >= 2.2f) 0.7f else state.timelineZoom + 0.5f
-                                viewModel.setTimelineZoom(next)
-                            },
-                            modifier = Modifier.size(32.dp).testTag("editor_zoom_timeline_button")
-                        ) {
-                            Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom Timeline", tint = InkSecondary, modifier = Modifier.size(18.dp))
-                        }
-                        IconButton(
-                            onClick = { viewModel.toggleFullScreenPreview() },
-                            modifier = Modifier.size(32.dp).testTag("toggle_fullscreen_preview")
-                        ) {
-                            Icon(Icons.Rounded.Fullscreen, contentDescription = "Full screen", tint = InkPrimary, modifier = Modifier.size(19.dp))
+                        IconButton(onClick = viewModel::toggleFullScreenPreview,
+                            modifier = Modifier.size(48.dp).testTag("toggle_fullscreen_preview")) {
+                            Icon(if (state.fullScreenPreview) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                if (state.fullScreenPreview) "Exit full screen" else "Full screen", tint = InkPrimary)
                         }
                     }
                 }
@@ -427,7 +404,7 @@ fun EditorScreen(
                 HorizontalDivider(thickness = 0.5.dp, color = ObsidianOutlineSubtle)
 
                 // 4. CAPCUT CENTER-PLAYHEAD MULTI-LAYER TIMELINE + COMPLETE 10-TOOL DOCK
-                if (!state.fullScreenPreview) {
+                if (hasImportedMedia && !state.fullScreenPreview) {
                     EditorTimelinePanel(
                         project = project,
                         selectedClipId = state.selectedClipId,
@@ -629,6 +606,7 @@ fun EditorScreen(
                     onConfigChange = { res, fps, fmt -> viewModel.setExportConfig(res, fps, fmt) },
                     onStartExport = { viewModel.startExport(context) },
                     onCancelExport = { viewModel.cancelExport() },
+                    onEditExportSettings = { viewModel.resetExportState() },
                     onImportVideoFirst = {
                         showExportDialog = false
                         addMediaPicker.launch(
@@ -735,17 +713,23 @@ private fun ExportRenderDialog(
     onConfigChange: (String, Long, String) -> Unit,
     onStartExport: () -> Unit,
     onCancelExport: () -> Unit,
+    onEditExportSettings: () -> Unit,
     onImportVideoFirst: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val hasRealVideo = project.clips.any { it.mediaUri.isNotBlank() && it.mediaType == "VIDEO" }
+    val hasRealVideo = project.clips.any { it.trackLayer == "MAIN" && it.mediaUri.isNotBlank() && it.mediaType == "VIDEO" }
+    val supportedFormat = project.exportFormat in listOf("MP4_H264", "MP4_HEVC")
+    var showAdvanced by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ObsidianSurface,
-        title = { Text("Export Settings", color = InkPrimary) },
+        title = { Text("Export video", color = InkPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 when (exportState) {
                     is ExportUiState.Exporting -> {
                         Text(exportState.stage, style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
@@ -776,62 +760,80 @@ private fun ExportRenderDialog(
                     }
                     is ExportUiState.Failed -> {
                         Text(exportState.message, style = MaterialTheme.typography.bodySmall, color = StudioError)
-                        if (!hasRealVideo) {
-                            OutlinedButton(onClick = onImportVideoFirst, modifier = Modifier.fillMaxWidth()) {
-                                Text("Add video clip", color = NeonCyan)
-                            }
-                        }
                     }
                     is ExportUiState.Idle -> {
-                        Text("Resolution", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(StudioCatalog.exportResolutions) { res ->
-                                FilterChip(
-                                    selected = project.exportResolution == res,
-                                    onClick = { onConfigChange(res, project.exportFps, project.exportFormat) },
-                                    label = { Text(res) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = ObsidianElevated,
-                                        selectedLabelColor = NeonCyan
+                        if (hasRealVideo) {
+                            Text("Export preset", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(listOf("720p" to "Smaller file", "1080p" to "Recommended", "4K" to "High detail")) { (res, label) ->
+                                    FilterChip(
+                                        selected = project.exportResolution == res && project.exportFps == 30L && project.exportFormat == "MP4_H264",
+                                        onClick = { onConfigChange(res, 30L, "MP4_H264") },
+                                        label = { Text(label) }
                                     )
-                                )
+                                }
                             }
-                        }
-
-                        Text("FPS limit (does not add frames)", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(StudioCatalog.exportFpsOptions) { fps ->
-                                FilterChip(
-                                    selected = project.exportFps == fps,
-                                    onClick = { onConfigChange(project.exportResolution, fps, project.exportFormat) },
-                                    label = { Text("${fps}fps") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = ObsidianElevated,
-                                        selectedLabelColor = NeonCyan
-                                    )
-                                )
+                            val codec = when (project.exportFormat) {
+                                "MP4_H264" -> "H.264"
+                                "MP4_HEVC" -> "HEVC"
+                                else -> "Choose an MP4 preset"
                             }
-                        }
-
-                        Text("Format", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(StudioCatalog.exportFormats.filter { it.first == "MP4_H264" || it.first == "MP4_HEVC" }) { (code, label) ->
-                                FilterChip(
-                                    selected = project.exportFormat == code,
-                                    onClick = { onConfigChange(project.exportResolution, project.exportFps, code) },
-                                    label = { Text(label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = ObsidianElevated,
-                                        selectedLabelColor = NeonCyan
-                                    )
-                                )
+                            Text("${project.exportResolution} · up to ${project.exportFps} fps · $codec",
+                                style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
+                            TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                                Text(if (showAdvanced) "Hide advanced settings" else "Advanced settings", color = NeonCyan)
                             }
-                        }
+                            if (showAdvanced) {
+                                Text("Resolution", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(StudioCatalog.exportResolutions) { res ->
+                                        FilterChip(
+                                            selected = project.exportResolution == res,
+                                            onClick = { onConfigChange(res, project.exportFps, project.exportFormat) },
+                                            label = { Text(res) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ObsidianElevated,
+                                                selectedLabelColor = NeonCyan
+                                            )
+                                        )
+                                    }
+                                }
 
-                        Text("Basic MP4: hard cuts, plain captions, and one music track.", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
-                        if (!hasRealVideo) {
+                                Text("FPS limit (does not add frames)", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(StudioCatalog.exportFpsOptions) { fps ->
+                                        FilterChip(
+                                            selected = project.exportFps == fps,
+                                            onClick = { onConfigChange(project.exportResolution, fps, project.exportFormat) },
+                                            label = { Text("${fps}fps") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ObsidianElevated,
+                                                selectedLabelColor = NeonCyan
+                                            )
+                                        )
+                                    }
+                                }
+
+                                Text("Format", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(StudioCatalog.exportFormats.filter { it.first == "MP4_H264" || it.first == "MP4_HEVC" }) { (code, label) ->
+                                        FilterChip(
+                                            selected = project.exportFormat == code,
+                                            onClick = { onConfigChange(project.exportResolution, project.exportFps, code) },
+                                            label = { Text(label) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ObsidianElevated,
+                                                selectedLabelColor = NeonCyan
+                                            )
+                                        )
+                                    }
+                                }
+
+                            }
+                            Text("Includes basic cuts, captions, and one music track.", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        } else {
                             Text(
-                                "Tip: Tap '+' on the timeline to import a video clip for MP4 export.",
+                                "Add at least one video clip to the main track before exporting.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = StudioAmber
                             )
@@ -842,13 +844,19 @@ private fun ExportRenderDialog(
         },
         confirmButton = {
             when (exportState) {
-                is ExportUiState.Idle, is ExportUiState.Failed -> {
+                is ExportUiState.Idle -> {
                     Button(
-                        onClick = onStartExport,
+                        onClick = if (hasRealVideo) onStartExport else onImportVideoFirst,
+                        enabled = !hasRealVideo || supportedFormat,
                         colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
                         modifier = Modifier.testTag("start_export_render_button")
                     ) {
-                        Text("Export", fontWeight = FontWeight.Bold)
+                        Text(if (hasRealVideo) "Export MP4" else "Add video", fontWeight = FontWeight.Bold)
+                    }
+                }
+                is ExportUiState.Failed -> {
+                    Button(onClick = if (hasRealVideo) onEditExportSettings else onImportVideoFirst) {
+                        Text(if (hasRealVideo) "Edit settings" else "Add video")
                     }
                 }
                 is ExportUiState.Exporting -> {

@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.nativeCanvas
+import com.example.engine.SignatureTransition
+import com.example.engine.SignatureTransitionRenderer
+import com.example.engine.TransitionCut
+import com.example.engine.cutTransitionAmount
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -432,6 +437,9 @@ internal fun TransitionLiveThumbnail(
         else -> 1f
     }
     val peak = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+    val signature = remember(preset.id) { SignatureTransition.forId(preset.id) }
+    val signatureRenderer = remember { SignatureTransitionRenderer() }
+    val demoCut = remember { listOf(TransitionCut(500L, 500L)) }
     val style = preset.transitionStyle
     val accent = Color(preset.accentHex)
 
@@ -453,7 +461,7 @@ internal fun TransitionLiveThumbnail(
                     shape = RoundedCornerShape(10.dp)
                 )
         ) {
-            val isMidSwap = style in setOf(
+            val isMidSwap = signature != null || style in setOf(
                 "WHITE_FLASH", "BLACK_FADE", "COLOR_FLASH", "LIGHT_LEAK", "FILM_BURN",
                 "PRISM_SWEEP", "GLITCH_CUT", "STATIC_CUT", "TV_OFF", "SHUTTER", "SHAKE_CUT",
                 "MOSAIC_CUT", "INK_BLEED"
@@ -563,7 +571,10 @@ internal fun TransitionLiveThumbnail(
             )
 
             Canvas(modifier = Modifier.fillMaxSize()) {
-                drawTransitionPeakOverlay(style, accent, peak, t)
+                if (signature != null) {
+                    signatureRenderer.draw(drawContext.canvas.nativeCanvas, size.width, size.height,
+                        signature, cutTransitionAmount((t * 1000f).toLong(), demoCut))
+                } else drawTransitionPeakOverlay(style, accent, peak, t)
             }
 
             SaveStarCorner(

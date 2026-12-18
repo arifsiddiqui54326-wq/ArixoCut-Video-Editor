@@ -83,6 +83,20 @@ private class ExportCaptions(private val captions: List<CaptionSegment>) : Canva
     }
 }
 
+@OptIn(UnstableApi::class)
+private class ExportSignatureTransition(
+    private val transition: SignatureTransition,
+    private val cuts: List<TransitionCut>
+) : CanvasOverlay(true) {
+    private val renderer = SignatureTransitionRenderer()
+
+    override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+        canvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+        renderer.draw(canvas, canvas.width.toFloat(), canvas.height.toFloat(), transition,
+            cutTransitionAmount(presentationTimeUs / 1000L, cuts))
+    }
+}
+
 private const val EXPORT_TAG = "ArixoExportEngine"
 
 sealed interface ExportUiState {
@@ -126,6 +140,22 @@ class VideoExportEngine(private val context: Context) {
                 it.animationIn != "NONE" || it.animationOut != "NONE" || it.animationCombo != "NONE"
             }
         ) return reject("Video speed, freeze/reverse, and advanced clip effects are not supported in this export yet.")
+        val signature = SignatureTransition.forId(project.activeTransition)
+        if (clips.size > 1 && project.activeTransition != "none" && signature == null) {
+            return reject("This transition is preview-only. Choose an Arixo Signature transition or None for MP4 export.")
+        }
+        val transitionCuts = if (signature != null && clips.size > 1) {
+            var cursor = 0L
+            for (clip in clips) {
+                val trimLength = clip.trimEndMs - clip.trimStartMs
+                if (clip.startMs != cursor || trimLength <= 0L || clip.endMs - clip.startMs != trimLength) {
+                    return reject("Arixo Signature needs contiguous trimmed video clips. Close timeline gaps or choose None.")
+                }
+                cursor = clip.endMs
+            }
+            signatureCuts(clips.map { TransitionSpan(it.startMs, it.endMs) },
+                project.transitionDurationMs.takeIf { it > 0L } ?: signature.durationMs)
+        } else emptyList()
         val music = project.clips.filter { it.trackLayer == "AUDIO" && it.mediaUri.isNotBlank() && !it.muted }
         if (music.size > 1) return reject("Export supports one background music track for now.")
         val mimeType = when (project.exportFormat) {
@@ -294,9 +324,12 @@ class VideoExportEngine(private val context: Context) {
                 sequences.add(EditedMediaItemSequence.Builder(item).setIsLooping(true).build())
             }
             val composition = Composition.Builder(sequences)
-            if (project.captions.isNotEmpty()) {
-                composition.setEffects(Effects(emptyList(), listOf(OverlayEffect(listOf(ExportCaptions(project.captions))))))
+            val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
+            if (signature != null && transitionCuts.isNotEmpty()) {
+                overlays.add(ExportSignatureTransition(signature, transitionCuts))
             }
+            if (project.captions.isNotEmpty()) overlays.add(ExportCaptions(project.captions))
+            if (overlays.isNotEmpty()) composition.setEffects(Effects(emptyList(), listOf(OverlayEffect(overlays))))
             transformer.start(composition.build(), outFile.absolutePath)
 
             val holder = ProgressHolder()

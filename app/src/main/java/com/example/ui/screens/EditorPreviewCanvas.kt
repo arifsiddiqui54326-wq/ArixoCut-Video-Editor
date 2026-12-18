@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import com.example.engine.SignatureTransition
+import com.example.engine.SignatureTransitionRenderer
+import com.example.engine.TransitionSpan
+import com.example.engine.signatureCuts
+import com.example.engine.cutTransitionAmount
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BlurMaskFilter
@@ -187,9 +192,20 @@ fun EditorPreviewCanvas(
         project.captions.filter { playheadMs in it.startMs..it.endMs }
     }
 
+    val signature = remember(project.activeTransition) { SignatureTransition.forId(project.activeTransition) }
+    val signatureRenderer = remember { SignatureTransitionRenderer() }
+    val signatureBoundaries = remember(mainClips, signature, project.transitionDurationMs) {
+        if (signature == null) emptyList() else signatureCuts(
+            mainClips.filter { it.mediaUri.isNotBlank() }.sortedBy { it.startMs }
+                .map { TransitionSpan(it.startMs, it.endMs) },
+            project.transitionDurationMs.takeIf { it > 0L } ?: signature.durationMs
+        )
+    }
+    val signatureAmount = cutTransitionAmount(playheadMs, signatureBoundaries)
+
     // Compute live transition intensity (0f..1f) whenever playhead crosses near a cut between main clips
     val transitionIntensity: Float = remember(mainClips, playheadMs, project.activeTransition) {
-        if (project.activeTransition == "none" || mainClips.size < 2) 0f
+        if (signature != null || project.activeTransition == "none" || mainClips.size < 2) 0f
         else {
             val transDur = StudioCatalog.findTransition(project.activeTransition).durationMs.coerceAtLeast(250L).toFloat()
             val halfWindow = transDur / 2f
@@ -694,6 +710,12 @@ fun EditorPreviewCanvas(
                     grainAmount = if (bypassColorGrade) 0f else (activeClip?.grain?.toFloat() ?: 0f),
                     chromaKeyEnabled = activeClip?.chromaKeyEnabled == true
                 )
+            }
+
+            if (!hideFxLayer && signature != null && signatureAmount > 0f) {
+                Canvas(Modifier.fillMaxSize()) {
+                    signatureRenderer.draw(drawContext.canvas.nativeCanvas, size.width, size.height, signature, signatureAmount)
+                }
             }
 
             if (bypassColorGrade) {

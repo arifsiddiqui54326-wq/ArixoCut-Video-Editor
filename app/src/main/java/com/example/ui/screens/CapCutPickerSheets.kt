@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.engine.SignatureTransition
+import kotlin.math.roundToLong
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -237,10 +239,13 @@ internal fun CapCutTransitionsPickerSheet(
     viewModel: EditorViewModel
 ) {
     val phase = rememberSharedPickerPhase(2200)
-    var selectedCategory by remember { mutableStateOf("Trending") }
+    var selectedCategory by remember { mutableStateOf("Arixo Signature") }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var durationSec by remember { mutableFloatStateOf(0.5f) }
+    val signature = SignatureTransition.forId(project.activeTransition)
+    var durationSec by remember(project.activeTransition, project.transitionDurationMs) {
+        mutableFloatStateOf((project.transitionDurationMs.takeIf { it > 0L } ?: signature?.durationMs ?: 500L) / 1000f)
+    }
 
     val filtered = remember(selectedCategory, searchQuery, state.savedTransitionIds) {
         val all = CapCutMediaCatalog.transitions.filter { it.id != "none" }
@@ -304,10 +309,9 @@ internal fun CapCutTransitionsPickerSheet(
             }
         }
 
-        // CapCut Duration Slider
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (signature != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Duration %.1fs".format(durationSec),
+                text = "Duration %.2fs".format(durationSec),
                 fontSize = 11.sp,
                 color = InkSecondary,
                 modifier = Modifier.width(74.dp)
@@ -315,7 +319,8 @@ internal fun CapCutTransitionsPickerSheet(
             Slider(
                 value = durationSec,
                 onValueChange = { durationSec = it },
-                valueRange = 0.1f..2.0f,
+                onValueChangeFinished = { viewModel.setTransitionDuration((durationSec * 1000f).roundToLong()) },
+                valueRange = 0.16f..1.0f,
                 colors = SliderDefaults.colors(
                     thumbColor = InkPrimary,
                     activeTrackColor = NeonCyan,
@@ -324,6 +329,13 @@ internal fun CapCutTransitionsPickerSheet(
                 modifier = Modifier.weight(1f).height(24.dp)
             )
         }
+        Text(
+            text = if (selectedCategory == "Arixo Signature")
+                "These three play on each cut and are included in MP4 export."
+            else "Only Arixo Signature transitions are supported in MP4 export.",
+            fontSize = 11.sp,
+            color = InkSecondary
+        )
     }
 }
 

@@ -41,6 +41,10 @@ object CapCutFiltersTransitionsCatalog {
     val allTransitions: List<TransitionPreset> = listOf(
         tr("none", "None", "Trending", 0L, "NONE", 0xFF6B78A1L),
 
+        tr("arixo_iris", "Focus Iris", "Arixo Signature", 520L, "ARIXO_IRIS", 0xFFBCADFFL),
+        tr("arixo_flare", "Amber Flare", "Arixo Signature", 380L, "ARIXO_FLARE", 0xFFFFBF83L),
+        tr("arixo_shutter", "Cinema Shutter", "Arixo Signature", 420L, "ARIXO_SHUTTER", 0xFF8BD6FFL),
+
         // Trending (10)
         tr("cross_dissolve", "Mix", "Trending", 450L, "MIX", 0xFF00D4FFL),
         tr("white_flash", "White Flash", "Trending", 350L, "WHITE_FLASH", 0xFFFFFFFFL),

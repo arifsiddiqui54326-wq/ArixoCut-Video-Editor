@@ -24,3 +24,11 @@ This isolated patch changes the Android checkout, not the live Google AI Studio 
 5. Add captions and one music track, then export 1080p MP4. Compare clip order, trim points, caption timing, and music with the preview. Check Gallery and re-open the exported file.
 
 The same ExoPlayer playlist is retained during direct video-to-video cuts. It requests a 1.5-second next-item preload and pauses at each trimmed end until the timeline changes clips. This is not a claim of measured smoothness or a full player-clock migration. Android device and MP4 smoke tests are required before release.
+
+## Arixo Signature transitions
+
+- In Transitions → Arixo Signature, select Focus Iris, Amber Flare, or Cinema Shutter. Tiles animate on the same drawing code as preview and export.
+- Use 2–3 contiguous trimmed main-track videos. Set a duration, scrub across each cut in both directions, then play normally. Changing duration should take one Undo. Reopen the saved project to verify duration persistence. The chosen transition applies to each cut, not per-cut independently.
+- Export a 1080p MP4 with a caption across a cut. Verify the same transition shape and timing and that captions stay legible. Test the six-second C → A → B project from the test kit.
+- On one clip there is no cut. On two or more clips, legacy transitions are preview-only and report a clear error instead of disappearing from export. Select None or an Arixo Signature transition. These are masked cuts, not overlapping two-source dissolves.
+- Timing unit tests and Android API compilation do not verify device codecs or end-to-end MP4 parity. Do not merge into the release branch until the Android smoke test passes.

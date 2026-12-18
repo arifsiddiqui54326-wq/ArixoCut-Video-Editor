@@ -21,7 +21,7 @@ object CapCutMediaCatalog {
     )
 
     val transitionCategories: List<String> = listOf(
-        "Trending", "Overlay", "Camera", "Blur", "Basic", "Light Effect",
+        "Arixo Signature", "Trending", "Overlay", "Camera", "Blur", "Basic", "Light Effect",
         "Glitch", "Distortion", "Slide", "Split", "Mask", "MG"
     )
 

@@ -1454,7 +1454,13 @@ class EditorViewModel(
     }
     fun setFilter(filterId: String) = mutateProject { it.copy(activeFilter = filterId) }
     fun setVisualEffect(effectId: String) = mutateProject { it.copy(activeEffect = effectId) }
-    fun setTransition(transitionId: String) = mutateProject { it.copy(activeTransition = transitionId) }
+    fun setTransition(transitionId: String) = mutateProject {
+        it.copy(activeTransition = transitionId, transitionDurationMs = 0L)
+    }
+
+    fun setTransitionDuration(durationMs: Long) = mutateProject {
+        it.copy(transitionDurationMs = durationMs.coerceIn(160L, 1000L))
+    }
 
     fun toggleSavedEffect(id: String) {
         val next = _state.value.savedEffectIds.let { if (id in it) it - id else it + id }
